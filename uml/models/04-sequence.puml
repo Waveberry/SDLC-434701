@@ -1,0 +1,284 @@
+' Блочное представление диаграммы последовательности UML 2.5 системы Cheq.
+' Файл содержит 3 законченных блока (каждый блок имеет собственное начало и окончание).
+
+@startuml 04-sequence-1-ocr-parse
+hide footbox
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam actorStyle stick
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 260
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam SequenceLifeLineBorderColor #000000
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #000000
+skinparam SequenceGroupBackgroundColor #FFFFFF
+skinparam SequenceGroupHeaderFontColor #000000
+skinparam SequenceReferenceBorderColor #000000
+skinparam SequenceReferenceBackgroundColor #FFFFFF
+skinparam SequenceReferenceHeaderBackgroundColor #EFEFEF
+
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  FontColor #000000
+}
+
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+
+mainframe sd Блок 1: Импорт фото, локальный OCR и облачный разбор (UC-01, ч. 1)
+
+actor "Владелец\nархива" as User
+participant ":EditorActivity\n/ EditorModel" as UI
+participant ":RecognitionQueue\n(worker)" as Queue
+participant ":PendingReceipt\nStore" as Pending
+participant ":OcrEngine" as OCR
+participant ":TessSession" as Tess
+participant ":GroqClient\n/ Groq API" as Groq
+
+User -> UI : 1. Снимок / выбор фото (Uri)
+activate UI
+UI -> Queue : 2. addPhoto(uri, currency)
+activate Queue
+Queue -> Pending : 3. add(status='waiting', uri)
+activate Pending
+Pending -->> Queue : 4. pendingId, revision=0
+deactivate Pending
+Queue -->> UI : 5. pendingId (status='waiting')
+UI -->> User : 6. Индикатор «В очереди»
+deactivate UI
+
+Queue -> OCR : 7. recognize(uri) {<= 120s}
+activate OCR
+loop Для каждой полосы (<= 24)
+  par Гибридный локальный OCR
+    OCR -> OCR : 8a. ML Kit Latin {<= 25s/пол.}
+    activate OCR
+    deactivate OCR
+  else
+    create Tess
+    OCR -->> Tess : 8b. <<create>>\nTessSession(rus+eng)
+    activate Tess
+    Tess -->> OCR : 8c. строки + score\n{watchdog <= 90s}
+    deactivate Tess
+    destroy Tess
+  end
+end
+OCR -->> Queue : 9. mergedText (OcrTextMerger)
+deactivate OCR
+
+Queue -> Pending : 10. phase('waiting', raw_text) [CAS rev=0]
+activate Pending
+Pending -->> Queue : 11. ok
+deactivate Pending
+
+alt Сеть валидирована (NET_CAPABILITY_VALIDATED)
+  Queue -> Groq : 12. HTTPS POST {text, date, currency} {<= 55s}
+  activate Groq
+  Groq -->> Queue : 13. strict JSON (purchase_receipt)
+  deactivate Groq
+  Queue -> Queue : 14. reconcile() + verifyCardLastFour()
+  activate Queue
+  deactivate Queue
+  opt CAS revision совпал (revision == 0)
+    Queue -> Pending : 15. phase('ready', draft)
+    activate Pending
+    Pending -->> Queue : 16. ok
+    deactivate Pending
+    Queue ->> UI : 17. <<async>> LiveData notify (ready, draft)
+    activate UI
+    UI -->> User : 18. Отобразить распознанный черновик
+    deactivate UI
+  end
+else Нет сети / HTTP 401, 403, 429 / таймаут
+  ref over Queue, Groq : Обработка офлайн-очереди и backoff (UC-09)
+  Queue ->> UI : 17b. <<async>> LiveData notify (waiting / error)
+  activate UI
+  UI -->> User : 18b. Статус очереди (доступен ручной ввод)
+  deactivate UI
+end
+deactivate Queue
+@enduml
+
+@startuml 04-sequence-2-review-save
+hide footbox
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam actorStyle stick
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 260
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam SequenceLifeLineBorderColor #000000
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #000000
+skinparam SequenceGroupBackgroundColor #FFFFFF
+skinparam SequenceGroupHeaderFontColor #000000
+
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  FontColor #000000
+}
+
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+
+mainframe sd Блок 2: Проверка арифметики и идемпотентное сохранение чека (UC-01 ч. 2, UC-02, UC-08)
+
+actor "Владелец\nархива" as User
+participant ":EditorActivity\n/ EditorModel" as UI
+participant ":ReceiptDraft /\nReceiptArithmetic" as Core
+participant ":ReceiptStore\n(receiptbox.db v6)" as Store
+participant ":RecognitionQueue" as Queue
+participant ":DraftCache" as Cache
+
+User -> UI : 1. «Сохранить покупку» (draft, pendingId)
+activate UI
+UI -> Core : 2. validate() + discrepancies() {<= 100ms}
+activate Core
+Core -->> UI : 3. ValidationResult + List<Discrepancy>
+deactivate Core
+
+alt Нарушены инварианты (дата / валюта / > 200 поз.)
+  UI -->> User : 4a. Ошибка поля (сохранение отклонено)
+else Черновик валиден
+  opt Расхождение сумм > 0,01 (BR-03)
+    UI -->> User : 4b. Диалог «Суммы отличаются»
+    User -> UI : 5b. Подтвердить сохранение
+  end
+
+  UI -> Store : 6. savePending(draft, pendingId) [ACID TX]
+  activate Store
+  Store -> Store : 7. INSERT receipts, items, completed_pending
+  activate Store
+  deactivate Store
+  Store -->> UI : 8. receiptId
+  deactivate Store
+
+  opt Чек пришёл из очереди (pendingId > 0)
+    UI -> Queue : 9. remove(pendingId, discardPhoto=false)
+    activate Queue
+    Queue -->> UI : 10. ok
+    deactivate Queue
+  end
+
+  UI -> Cache : 11. clear()
+  activate Cache
+  Cache -->> UI : 12. ok
+  deactivate Cache
+
+  UI -->> User : 13. Подтверждение и переход в архив покупок
+end
+deactivate UI
+@enduml
+
+@startuml 04-sequence-3-budget-nbrb
+hide footbox
+skinparam dpi 200
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam actorStyle stick
+skinparam sequenceMessageAlign center
+skinparam maxMessageSize 260
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam SequenceLifeLineBorderColor #000000
+skinparam SequenceLifeLineBackgroundColor #FFFFFF
+skinparam SequenceGroupBorderColor #000000
+skinparam SequenceGroupBackgroundColor #FFFFFF
+skinparam SequenceGroupHeaderFontColor #000000
+
+skinparam participant {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  FontColor #000000
+}
+
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  FontColor #000000
+}
+
+mainframe sd Блок 3: Мультивалютная аналитика, курсы НБРБ и бюджет (UC-04, UC-10)
+
+actor "Владелец\nархива" as User
+participant ":MainActivity\n(Расходы)" as UI
+participant ":ReceiptStore\n(SQLite v6)" as Store
+participant ":HistoricalRate\nRepository" as RateRepo
+participant ":NbrbRateClient\n/ API НБРБ" as NBRB
+participant ":BudgetProgress\n(:core)" as Budget
+
+User -> UI : 1. Выбор месяца и валюты отчёта
+activate UI
+
+UI -> Store : 2. missingRateRequests(baseCurrency)
+activate Store
+Store -->> UI : 3. List<RateRequest>
+deactivate Store
+
+opt Есть отсутствующие в exchange_rates пары (currency, date)
+  UI -> RateRepo : 4. refreshMissingRates(baseCurrency)
+  activate RateRepo
+  loop Для каждой уникальной даты (вне backoff 60 с)
+    RateRepo -> NBRB : 5. HTTPS GET /exrates/rates?ondate=... {<= 12s}
+    activate NBRB
+    alt HTTP 200 и дата совпала
+      NBRB -->> RateRepo : 6a. List<HistoricalRate> (scale, officialRate)
+      RateRepo -> Store : 7. saveRate(exchange_rates)
+      activate Store
+      Store -->> RateRepo : 8. ok
+      deactivate Store
+    else Нет сети / таймаут 12 с / ошибка
+      NBRB -->> RateRepo : 6b. IOException (backoff 60 с)
+    end
+    deactivate NBRB
+  end
+  RateRepo -->> UI : 9. loadedCount
+  deactivate RateRepo
+end
+
+UI -> Store : 10. statsConverted(month, baseCurrency) + cardSpending()
+activate Store
+Store -> Store : 11. HistoricalRate.convertMinor() через BYN (HALF_UP)
+activate Store
+deactivate Store
+Store -->> UI : 12. ConvertedStats (total, categories, missingRateCount)
+deactivate Store
+
+UI -> Store : 13. budgetMinor(month, baseCurrency)
+activate Store
+Store -->> UI : 14. limitMinor
+deactivate Store
+
+UI -> Budget : 15. BudgetProgress.of(spentMinor, limitMinor)
+activate Budget
+Budget -->> UI : 16. percent + Level (NORMAL / NEAR_LIMIT / OVER_LIMIT)
+deactivate Budget
+
+UI -->> User : 17. Сводка, разбивка по картам, «*» при missingRateCount > 0 и бюджет
+deactivate UI
+@enduml
