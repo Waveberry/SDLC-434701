@@ -1,5 +1,7 @@
 @startuml 02-activity
 skinparam dpi 200
+skinparam style strictuml
+skinparam ConditionEndStyle hline
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName "Times New Roman"

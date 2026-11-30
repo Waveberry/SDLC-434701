@@ -1,6 +1,7 @@
 @startuml 01-use-case
 left to right direction
 skinparam dpi 200
+skinparam style strictuml
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam actorStyle stick
@@ -9,8 +10,8 @@ skinparam defaultFontName "Times New Roman"
 skinparam defaultFontSize 13
 skinparam defaultFontColor #000000
 skinparam roundcorner 10
-skinparam nodesep 18
-skinparam ranksep 55
+skinparam nodesep 22
+skinparam ranksep 60
 skinparam ArrowColor #000000
 skinparam ArrowFontColor #000000
 skinparam ArrowFontName "Times New Roman"
@@ -60,18 +61,17 @@ actor "Планировщик\nвремени ОС\n(Время)" as Timer
 actor "Системные службы\nAndroid\n(CameraX / SAF / Net)" as AndroidOS
 actor "API НБРБ\n(api.nbrb.by)" as NBRB
 
-User --> UC01
 User --> UC02
+User --> UC01
 User --> UC05
 User --> UC07
 User --> UC04
 User --> UC03
 User --> UC06
 
-UC01 <.. UC09 : <<extend>>
-UC01 ..> UC08 : <<include>>
 UC02 ..> UC08 : <<include>>
-UC04 ..> UC10 : <<include>>
+UC01 ..> UC08 : <<include>>
+UC01 <.. UC09 : <<extend>>
 
 UC01 --> Groq
 UC09 --> Groq
@@ -80,5 +80,16 @@ UC01 --> AndroidOS
 UC09 --> AndroidOS
 UC05 --> AndroidOS
 UC07 --> AndroidOS
+
+UC04 ..> UC10 : <<include>>
 UC10 --> NBRB
+
+UC01 -[hidden]right- UC04
+UC05 -[hidden]right- UC04
+UC07 -[hidden]right- UC04
+UC08 -[hidden]right- UC10
+UC09 -[hidden]right- UC10
+AndroidOS -[hidden]right- Groq
+Groq -[hidden]right- Timer
+Timer -[hidden]right- NBRB
 @enduml

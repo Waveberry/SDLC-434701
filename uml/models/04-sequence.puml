@@ -4,6 +4,7 @@
 @startuml 04-sequence-1-ocr-parse
 hide footbox
 skinparam dpi 200
+skinparam style strictuml
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName "Times New Roman"
@@ -113,6 +114,7 @@ deactivate Queue
 @startuml 04-sequence-2-review-save
 hide footbox
 skinparam dpi 200
+skinparam style strictuml
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName "Times New Roman"
@@ -194,6 +196,7 @@ deactivate UI
 @startuml 04-sequence-3-budget-nbrb
 hide footbox
 skinparam dpi 200
+skinparam style strictuml
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName "Times New Roman"

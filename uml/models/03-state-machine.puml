@@ -1,13 +1,15 @@
 @startuml 03-state-machine
 skinparam dpi 200
+skinparam style strictuml
+skinparam linetype polyline
 skinparam backgroundColor #FFFFFF
 skinparam shadowing false
 skinparam defaultFontName "Times New Roman"
 skinparam defaultFontSize 12
 skinparam defaultFontColor #000000
 skinparam roundcorner 12
-skinparam nodesep 35
-skinparam ranksep 48
+skinparam nodesep 40
+skinparam ranksep 45
 skinparam ArrowColor #000000
 skinparam ArrowFontColor #000000
 skinparam ArrowFontName "Times New Roman"
@@ -24,7 +26,7 @@ skinparam state {
 
 mainframe stm Жизненный цикл чека (Cheq 1.0)
 
-[*] --> waiting : addPhoto() / addText()\n[revision = 0]
+[*] -down-> waiting : addPhoto() / addText()\n[revision = 0]
 
 state "waiting\n(Ожидание в очереди)" as waiting
 waiting : entry / сохранить JPEG 90% и input_uri
@@ -45,29 +47,31 @@ state "processing\n(Активная обработка)" as processing {
   ocr --> groq : OCR завершён [сеть валидирована]
 }
 
-state "ready\n(Готов к проверке)" as ready
-ready : entry / reconcile() + verifyCardLastFour()
-ready : do / проверка в EditorActivity (ReceiptArithmetic)
-
 state "error\n(Ошибка обработки)" as error
 error : entry / failures++, retry_after = min(60 с, 2 с << (f-1))
 error : do / фото и raw_text сохранены
+
+state "ready\n(Готов к проверке)" as ready
+ready : entry / reconcile() + verifyCardLastFour()
+ready : do / проверка в EditorActivity (ReceiptArithmetic)
 
 state "saved\n(Сохранён в архиве)" as saved
 saved : entry / ACID TX (receipts + items + completed_pending)
 saved : do / архив, поиск, аналитика, шаблоны F-16 и бэкап F-15
 
-waiting --> processing : drain() [воркер свободен && now >= retry_after]
-processing --> waiting : нет сети / recover() /\nresetStale() [CAS mismatch]
-processing --> ready : ответ Groq валиден\n[CAS revision совпал]
-processing --> error : сбой OCR или Groq\n(401/403/429/timeout/JSON)
-error --> waiting : NetworkCallback / таймер backoff\n[failures < 6] / reparse()
-ready --> waiting : edit() [revision++]\n/ reparse()
-ready --> saved : savePending()\n[«Сохранить покупку»]
-waiting --> saved : savePending()\n[ручное сохранение без Groq]
-error --> saved : savePending()\n[ручное сохранение после ошибки]
-saved --> saved : save() [правка чека] /\nsaveTemplate() [F-16]
-waiting --> [*] : discardPhoto() /\nудалить JPEG [ссылок == 0]
-ready --> [*] : discardPhoto() /\nудалить JPEG [ссылок == 0]
-saved --> [*] : delete() / deleteReceipts() [<= 400 ID]\n/ удалить JPEG [ссылок == 0]
+waiting -right-> processing : drain() [воркер свободен && now >= retry_after]
+processing -left-> waiting : нет сети / recover() /\nresetStale() [CAS mismatch]
+
+processing -down-> error : сбой OCR или Groq\n(401/403/429/timeout/JSON)
+processing -down-> ready : ответ Groq валиден\n[CAS revision совпал]
+
+error -up-> waiting : NetworkCallback / таймер backoff\n[failures < 6] / reparse()
+ready -up-> waiting : edit() [revision++]\n/ reparse()
+
+error -down-> saved : savePending()\n[ручное сохранение после ошибки]
+ready -down-> saved : savePending()\n[«Сохранить покупку»]
+saved -right-> saved : save() [правка чека] /\nsaveTemplate() [F-16]
+
+ready -down-> [*] : discardPhoto() /\nудалить JPEG [ссылок == 0]
+saved -down-> [*] : delete() / deleteReceipts() [<= 400 ID]\n/ удалить JPEG [ссылок == 0]
 @enduml
