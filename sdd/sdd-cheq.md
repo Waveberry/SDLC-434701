@@ -2,13 +2,13 @@
 
 Для Android-приложения **Cheq**
 
-Версия документа 0.4 · Целевая версия приложения 1.0 (`versionCode 11`, согласованный состав v3)
+Версия документа 0.5 · Целевая версия приложения 1.0 (`versionCode 11`, согласованный состав v3)
 
 Подготовил: А. В. Голуб, группа 434701
 
 БГУИР, ФКСиС, кафедра ЭВМ
 
-27.11.2026
+30.11.2026
 
 ## Оглавление
 
@@ -28,6 +28,7 @@
   * [3.3 Проектные представления (Design Views DV-01 — DV-12)](#33-views)
   * [3.4 Матрица трассируемости](#34-traceability-matrix)
   * [3.5 Модель динамического поведения системы (UML 2.5)](#35-uml-dynamic-behavior)
+  * [3.6 Модель статической структуры системы (UML 2.5)](#36-uml-static-structure)
 * [4. Решения (ADR)](#4-decisions)
 * [5. Приложения](#5-appendixes)
 <!-- TOC -->
@@ -40,6 +41,7 @@
 | А. В. Голуб | 21.11.2026 | Итоги Раунда 1 с Заказчиком (`@vlad200712`, PR #3): отказ от Cloudflare Worker (`ADR-0004` → `accepted`), пересмотр приоритетов 10–50, оптимизация до 5 итераций / 10 недель ([План v2](plan-v2.md)) | 0.2 |
 | А. В. Голуб | 21.11.2026 | Итоги Раунда 2 (PR #3): отказ от переключателя тем (`F-13`), добавлены `SYS-FUNC-015` (бэкап JSON/ZIP SAF) и `SYS-FUNC-016` (шаблоны покупок, миграция БД v6), привлечён Junior-разработчик на Итер. 4–5 (`ADR-0008`, [План v3](plan-v3.md)) | 0.3 |
 | А. В. Голуб | 27.11.2026 | ЛР № 5: модель динамического поведения UML 2.5 (4 файла документации: `glossary.md`, `supplementary-specifications.md`, `sdd-cheq.md` v0.4, `ADR-0009`; 4 модели PlantUML, включая 3 блока Sequence; реализация `F-15`/`F-16`) | 0.4 |
+| А. В. Голуб | 30.11.2026 | ЛР № 6: модель статической структуры UML 2.5 (`05-class.puml`, `06-component.puml`, двухблочный `07-deployment.puml`), раздел `3.6` в SDD v0.5, `ADR-0010`, доработка управления шаблонами в `MainActivity` и UI-тест `BackupAndTemplateUiTest` | 0.5 |
 
 ---
 
@@ -95,12 +97,13 @@
 | 8 | Документация Groq API (Structured Outputs / JSON Schema) | Актуальная | https://console.groq.com/docs/structured-outputs | Справочная |
 | 9 | Задание лабораторной работы № 5 «Моделирование динамического поведения системы на языке UML» | БГУИР, 2026 | Материалы курса ЖЦРПО | Нормативная |
 | 10 | Глоссарий проекта и дополнительные спецификации Cheq | v1.2, 27.11.2026 | [uml/glossary.md](../uml/glossary.md), [uml/supplementary-specifications.md](../uml/supplementary-specifications.md) | Нормативная |
+| 11 | Задание лабораторной работы № 6 «Моделирование статической структуры системы на языке UML» | БГУИР, 2026 | Материалы курса ЖЦРПО | Нормативная |
 
 ### 1.5 Обзор документа {#15-document-overview}
 
-Раздел 2 определяет стейкхолдеров, их интересы (Concerns) и выбранный набор точек зрения (Viewpoints) по стандарту ISO/IEC/IEEE 42010. Раздел 3 содержит реестр функциональных и нефункциональных системных требований (`SYS-FUNC-*`, `SYS-NFR-*`), таблицу приоритизации функционала (10–50), двенадцать детальных проектных представлений (`DV-01` — `DV-12`), сквозную матрицу трассируемости и раздел `3.5` с моделью динамического поведения на языке UML 2.5. Раздел 4 сводит принятые архитектурные решения (`ADR-0001` — `ADR-0009`), вынесенные в отдельные файлы каталога `adr/`. Раздел 5 ссылается на итерационный план реализации, UML-артефакты и тестовое покрытие.
+Раздел 2 определяет стейкхолдеров, их интересы (Concerns) и выбранный набор точек зрения (Viewpoints) по стандарту ISO/IEC/IEEE 42010. Раздел 3 содержит реестр функциональных и нефункциональных системных требований (`SYS-FUNC-*`, `SYS-NFR-*`), таблицу приоритизации функционала (10–50), двенадцать детальных проектных представлений (`DV-01` — `DV-12`), сквозную матрицу трассируемости, раздел `3.5` с моделью динамического поведения на языке UML 2.5 и раздел `3.6` с моделью статической структуры системы (классы, компоненты, развёртывание). Раздел 4 сводит принятые архитектурные решения (`ADR-0001` — `ADR-0010`), вынесенные в отдельные файлы каталога `adr/`. Раздел 5 ссылается на итерационный план реализации, UML-артефакты и тестовое покрытие.
 
-Документ поддерживается в актуальном состоянии в ветках `lab4-cheq-design` и `lab5-uml-modeling`: каждое согласованное изменение объёма, приоритетов, архитектуры или UML-моделей отражается в таблице истории изменений, затрагиваемых `DV-*` и отдельном ADR.
+Документ поддерживается в актуальном состоянии в локальных ветках `lab4-cheq-design`, `lab5-uml-modeling` и `lab6-f14-f15-f16-ui-regression`: каждое согласованное изменение объёма, приоритетов, архитектуры или UML-моделей отражается в таблице истории изменений, затрагиваемых `DV-*` и отдельном ADR.
 
 ---
 
@@ -470,7 +473,7 @@ Cheq работает как автономный локальный клиен�
 | `BG-03` | `REQ-INT-004`, `REQ-FUNC-009..014`, `REQ-FUNC-016` | `SYS-FUNC-008`, `009`, `010` | `F-08`, `F-09`, `F-10` | `DV-03`, `DV-05`, `DV-06`, `DV-08` | `ADR-0005`, `0006` | `HistoricalRate`, `NbrbRateClient`, `HistoricalRateRepository`, `BudgetProgress`, `CardManager`, `ReceiptStore` | `HistoricalRateTest`, `NbrbRateClientTest`, `BudgetProgressTest`, `HistoricalRatesStoreTest`, `CardSpendingStoreTest`, `MixedCurrencyUiTest` |
 | `BG-04` | `REQ-FUNC-004..005`, `REQ-FUNC-015`, `REQ-FUNC-018`, `REQ-FUNC-020..021`, `REQ-REL-001..003`, `REQ-OBS-001`, `REQ-BUILD-001`, `REQ-MAINT-001`, `REQ-REUSE-001`, `REQ-DEAD-001`, `REQ-CM-001`, `REQ-ML-002..003` | `SYS-FUNC-001..003`, `006`, `010`, `011`, `014`; `SYS-NFR-004`, `006`, `007`, `008` | `F-01..03`, `F-06`, `F-10`, `F-11`, `F-14` | `DV-02`, `DV-04`, `DV-05`, `DV-07`, `DV-08`, `DV-09`, `DV-10`, `DV-11` | `ADR-0001`, `0002`, `0003`, `0004`, `0005` | `ReceiptArithmetic`, `ReceiptExtraction`, `BankReceiptParser`, `PendingReceiptStore`, `RecognitionQueue`, `GroqErrors`, `DraftCache` | `ReceiptArithmeticTest`, `ReceiptCoreTest`, `ReceiptStoreTest`, `EditorRefinementTest`, `TotalOnlyReceiptTest`, `GroqErrorsTest`, `SteamReceiptReviewTest` |
 | `BG-05` | `REQ-SEC-001..003`, `REQ-COMP-001`, `REQ-DIST-001`, `REQ-COST-001` | `SYS-FUNC-010`, `012`, `013`, `015`; `SYS-NFR-003`, `005`, `010` | `F-06`, `F-10`, `F-12`, `F-13`, `F-15` | `DV-01`, `DV-04`, `DV-05`, `DV-06`, `DV-12` | `ADR-0004`, `0006`, `0007`, `0008` | `AndroidManifest.xml`, `network_security_config.xml`, `ReceiptPhotos`, `SelectionSharing`, `GroqClient`, `BackupCodec`, `THIRD_PARTY.md` | `CardLastFourTest`, `GroqCardLastFourTest`, `EditorCardExtractionTest`, `SettingsRequirementsTest` |
-| `CR-01`, `CR-02` (PR #3) | Изменения Раунда 2 (отказ от перекл. тем; бэкап SAF + шаблоны покупок) | `SYS-FUNC-015`, `SYS-FUNC-016` | `F-15`, `F-16` | `DV-05` (v6), `DV-06` (SAF), `План v3`, `UML 3.5` | `ADR-0008`, `0009` | `BackupSnapshot`, `BackupCodec` (`:core`), `ReceiptStore` v6, `SettingsPanel`, `EditorActivity`, `MainActivity` | `BackupCodecTest`, `BackupRestoreStoreTest`, `TemplateMigrationStoreTest`, `HistoricalRatesStoreTest` |
+| `CR-01`, `CR-02` (PR #3) | Изменения Раунда 2 (отказ от перекл. тем; бэкап SAF + шаблоны покупок) | `SYS-FUNC-015`, `SYS-FUNC-016` | `F-15`, `F-16` | `DV-05` (v6), `DV-06` (SAF), `План v3`, `UML 3.5`, `UML 3.6` | `ADR-0008`, `0009`, `0010` | `BackupSnapshot`, `BackupCodec` (`:core`), `ReceiptStore` v6, `SettingsPanel`, `EditorActivity`, `MainActivity` | `BackupCodecTest`, `BackupRestoreStoreTest`, `TemplateMigrationStoreTest`, `HistoricalRatesStoreTest`, `BackupAndTemplateUiTest` |
 
 ---
 
@@ -661,6 +664,30 @@ Cheq работает как автономный локальный клиен�
 
 ---
 
+### 3.6 Модель статической структуры системы (UML 2.5) {#36-uml-static-structure}
+
+В рамках лабораторной работы № 6 проектные представления `DV-02` (Composition), `DV-03` (Logical), `DV-04` (Dependency) и `DV-12` (Deployment & Resources) дополнены формальной моделью статической структуры системы Cheq в текстовой нотации PlantUML (`uml/models/05-class.puml`, `06-component.puml`, `07-deployment.puml`).
+
+#### 3.6.1 Диаграмма классов (Class Diagram)
+![Диаграмма классов Cheq, блок 1: ядро :core](../uml/diagrams/05-class-1-core.png)
+![Диаграмма классов Cheq, блок 2: слой :app](../uml/diagrams/05-class-2-app.png)
+Исходный файл: [uml/models/05-class.puml](../uml/models/05-class.puml) (2 блока: `05-class-1-core` и `05-class-2-app`). Оформлена во фрейме `class` в строгом чёрно-белом стиле UML 2.5 и группирует реальные классификаторы по пакетам `com.receiptbox.core` (`:core`), `com.waveberry.cheq.data` (`:app/data`), `com.waveberry.cheq.scan & cloud` и `com.waveberry.cheq.ui` (`:app/ui`), а также базовым платформенным типам (`AppCompatActivity`, `AndroidViewModel`, `SQLiteOpenHelper`, `AutoCloseable`). Для всех классов указаны модификаторы видимости (`+`, `-`, `#`, `~`), типы и кратности атрибутов, сигнатуры операций (включая конструкторы `«create»` и `{static}`), а также все 6 видов связей UML 2.5: обобщение (`BaseActivity`, `EditorModel`, `PendingReceiptStore`), реализация (`NbrbRateClient ..|> HistoricalRateSource`, `ReceiptStore` и `SettingsPanel ..|> AutoCloseable`), композиция (`ReceiptDraft *-- ReceiptItem [0..200]`, `EditorModel *-- DraftCache`, `SettingsPanel *-- CardManager`, `BudgetProgress *-- BudgetProgress.Level`), агрегация (`HistoricalRateRepository`, `EditorModel`, `RecognitionQueue`), ассоциация (`-model`, `-store`, `-settings`) и зависимость `«use»` (`ReceiptArithmetic`, `BudgetProgress`, `HistoricalRate`, `BackupCodec`, `OcrTextMerger`, `GroqConnection`).
+
+#### 3.6.2 Диаграмма компонентов (Component Diagram)
+![Диаграмма компонентов Android-приложения Cheq](../uml/diagrams/06-component.png)
+Исходный файл: [uml/models/06-component.puml](../uml/models/06-component.puml). Оформлена во фрейме `cmp` и декомпозирует систему на 5 подсистем `«subsystem»`: `Presentation & UI (:app/ui)`, `Capture & Local OCR (:app/scan)`, `Cloud Adapter (:app/cloud)`, `Persistence & Cache (:app/data)` и `Pure Java Core (:core, Java 17)`. Каждая подсистема инкапсулирует внутренние компоненты и взаимодействует через граничные порты и интерфейсы в нотации ball-and-socket (`IReceiptStorage`, `IPendingQueue`, `IOcrPipeline`, `IRateSync`, `ReceiptRefinement.Cloud`, `HistoricalRateSource`, `IDomain & IBackupCodec`), подтверждая однонаправленную зависимость `:app → :core` (`ADR-0001`).
+
+#### 3.6.3 Диаграмма развёртывания (Deployment Diagram)
+Единый исходный файл: [uml/models/07-deployment.puml](../uml/models/07-deployment.puml) (2 законченных блока `@startuml ... @enduml`):
+- **Блок 1 — Топология развёртывания:**
+![Блок 1: Топология развёртывания Android-приложения Cheq](../uml/diagrams/07-deployment-1-topology.png)
+  Отображает физический узел `«device» Android-смартфон пользователя (arm64-v8a, >= 4 ГБ ОЗУ)`, среду выполнения `ОС Android 8.0–16 / ART`, песочницу `com.waveberry.cheq` (`allowBackup=false`, `cleartext=false`), узел `SQLite 3 (WAL, FK=ON)` (`receiptbox.db` v6 и `pending_receipts.db` v1), приватное хранилище (`files/receipts/*.jpg`, `cache/shares/*.txt`, `preferences.xml`), системные службы Android (`CameraX`, `FileProvider`, `Android SAF`, `ConnectivityManager`), внешний файл резервной копии `cheq-backup-*.zip` (`<= 10 МБ`) и внешние облачные узлы `api.groq.com` (`HTTPS POST <= 55 с`) и `api.nbrb.by` (`HTTPS GET <= 12 с`).
+- **Блок 2 — Структура артефакта APK и манифестация компонентов:**
+![Блок 2: Структура артефакта APK и манифестация компонентов Cheq](../uml/diagrams/07-deployment-2-artifacts.png)
+  Раскрывает вложенную структуру `«artifact» cheq-1.0-arm64.apk` (`AndroidManifest.xml`, `classes.dex` после R8, `res/xml/network_security_config.xml` и `file_paths.xml`, `lib/arm64-v8a/{libtesseract.so, libleptonica.so, libmlkit_text.so}`, `assets/groq.key`, `assets/tessdata/{rus,eng}.traineddata`, `core-1.0.jar`, `gson-2.13.1.jar`) и связывает их отношениями `«manifest»` с логическими компонентами системы.
+
+---
+
 ## 4. Решения (ADR) {#4-decisions}
 
 Значимые архитектурные решения документируются в формате MADR 4.0 в каталоге [adr/](../adr/README.md). Ниже приведён сводный реестр решений версии 0.2:
@@ -676,6 +703,7 @@ Cheq работает как автономный локальный клиен�
 | `ADR-0007` | Ограничение нативной поставки архитектурой `arm64-v8a` с R8-оптимизацией и CLI-сборкой | `accepted` | Компактный ARM64 APK с встроенными OCR-моделями и воспроизводимой сборкой Gradle/JDK 17 без Android Studio | [0007-arm64-only-distribution-and-r8-packaging.md](../adr/0007-arm64-only-distribution-and-r8-packaging.md) |
 | `ADR-0008` | Интеграция локального бэкапа (`F-15`), шаблонов покупок (`F-16`) и привлечение Junior-разработчика на итерации 4–5 | `accepted` | Сохранение жёсткого дедлайна 10 недель и бюджета $9 550 (+9,8% к v2) за счёт подключения Junior ($10/ч, 1,5×) на изолированные UI-задачи с code review Middle (16 ч) | [0008-local-backup-templates-and-junior-onboarding.md](../adr/0008-local-backup-templates-and-junior-onboarding.md) |
 | `ADR-0009` | Моделирование динамического поведения системы Cheq в текстовой нотации UML (Diagrams-as-Code) и механизмы связей | `accepted` | Выбор 4 моделей PlantUML (`.puml`, вкл. 3 блока Sequence) и 4 документов; сквозная связь Use Case → Activity → State Machine → Sequence с кодом и SDD v0.4 | [0009-uml-dynamic-behavior-modeling-and-text-as-code.md](../adr/0009-uml-dynamic-behavior-modeling-and-text-as-code.md) |
+| `ADR-0010` | Моделирование статической структуры системы Cheq на языке UML 2.5 и сквозная трассируемость с динамическими моделями | `accepted` | 3 модели PlantUML (`05-class`, `06-component`, `07-deployment` с 2 блоками), 4 рендера PNG; сквозная связь Классы ↔ Компоненты ↔ Развёртывание и динамика ЛР № 5 | [0010-uml-static-structure-modeling-and-traceability.md](../adr/0010-uml-static-structure-modeling-and-traceability.md) |
 
 ---
 
@@ -700,7 +728,7 @@ Cheq работает как автономный локальный клиен�
 3. **Модель динамического поведения UML 2.5 (`uml/`)**:
    - [uml/glossary.md](../uml/glossary.md) — глоссарий проекта в табличной форме;
    - [uml/supplementary-specifications.md](../uml/supplementary-specifications.md) — дополнительные спецификации и бизнес-правила;
-   - `uml/models/*.puml` (4 исходника: `01-use-case.puml`, `02-activity.puml`, `03-state-machine.puml`, `04-sequence.puml` с 3 блоками) и `uml/diagrams/*.png` (6 рендеров).
+   - `uml/models/*.puml` (4 исходника динамики: `01-use-case.puml`, `02-activity.puml`, `03-state-machine.puml`, `04-sequence.puml` с 3 блоками; 3 исходника статики: `05-class.puml` с 2 блоками, `06-component.puml`, `07-deployment.puml` с 2 блоками) и `uml/diagrams/*.{png,pdf}` (11 PNG-рендеров и 7 PDF-документов суммарно по ЛР № 5 и ЛР № 6).
 4. **Автоматическое тестовое покрытие кодовой базы Cheq 1.0**:
    - Модуль `:core` (19 наборов JUnit 4, 149 тестов): `BackupCodecTest`, `BudgetProgressTest`, `CardLastFourTest`, `DigitalReceiptTest`, `GroqConnectionTest`, `GroqErrorsTest`, `GroqReceiptApiTest`, `GroqReviewTest`, `GroqTransferTest`, `HistoricalRateTest`, `MultiReceiptRulesTest`, `NbrbRateClientTest`, `OcrTextMergerTest`, `ReceiptArithmeticTest`, `ReceiptCoreTest`, `ReceiptDiversityTest`, `ReceiptRefinementTest`, `SteamReceiptReviewTest`, `TotalOnlyReceiptTest`.
-   - Модуль `:app` (31 набор Robolectric 4.16 / AndroidX Test): `BackupRestoreStoreTest`, `TemplateMigrationStoreTest`, `GroqCardLastFourTest`, `BatchSelectionStoreTest`, `CardSpendingStoreTest`, `GalleryStoreTest`, `HistoricalRatesStoreTest`, `PreferencesDataTest`, `ReceiptStoreTest`, `TotalOnlyStoreTest`, `OcrPreparationTest`, `BottomPanelTest`, `CardSpendingUiTest`, `ChoiceInteractionTest`, `EditorCardExtractionTest`, `EditorRefinementTest`, `EditorStateTest`, `ExpensesHeaderTest`, `FrostedSurfaceShadowTest`, `FrostedSurfaceTest`, `GalleryPreviewTest`, `GalleryUiTest`, `MixedCurrencyUiTest`, `MultiSelectionTest`, `NativeFlowTest`, `RateRefreshLifecycleTest`, `ReceiptBrowserTest`, `SelectionHeaderGeometryTest`, `SettingsChoiceLifecycleTest`, `SettingsRequirementsTest`, `TotalOnlyUiTest`.
+   - Модуль `:app` (32 набора Robolectric 4.16 / AndroidX Test): `BackupAndTemplateUiTest`, `BackupRestoreStoreTest`, `TemplateMigrationStoreTest`, `GroqCardLastFourTest`, `BatchSelectionStoreTest`, `CardSpendingStoreTest`, `GalleryStoreTest`, `HistoricalRatesStoreTest`, `PreferencesDataTest`, `ReceiptStoreTest`, `TotalOnlyStoreTest`, `OcrPreparationTest`, `BottomPanelTest`, `CardSpendingUiTest`, `ChoiceInteractionTest`, `EditorCardExtractionTest`, `EditorRefinementTest`, `EditorStateTest`, `ExpensesHeaderTest`, `FrostedSurfaceShadowTest`, `FrostedSurfaceTest`, `GalleryPreviewTest`, `GalleryUiTest`, `MixedCurrencyUiTest`, `MultiSelectionTest`, `NativeFlowTest`, `RateRefreshLifecycleTest`, `ReceiptBrowserTest`, `SelectionHeaderGeometryTest`, `SettingsChoiceLifecycleTest`, `SettingsRequirementsTest`, `TotalOnlyUiTest`.

@@ -1,0 +1,179 @@
+@startuml 06-component
+skinparam dpi 200
+skinparam style strictuml
+skinparam linetype polyline
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam defaultFontColor #000000
+skinparam nodesep 45
+skinparam ranksep 50
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam ArrowFontName "Times New Roman"
+skinparam ArrowFontSize 10
+
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  FontColor #000000
+}
+
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.3
+  FontColor #000000
+}
+
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+mainframe cmp Компонентная архитектура Android-приложения Cheq (Cheq 1.0)
+
+component "Android Platform\n(CameraX / SAF / FileProvider / Net)" <<system>> as AndroidSys
+
+rectangle "Presentation & UI (:app/ui)" <<subsystem>> as UiSub {
+  portout " " as pUiStore
+  portout " " as pUiOcr
+  portout " " as pUiCloud
+  portout " " as pUiRates
+  portout " " as pUiCore
+
+  component ":MainActivity &\nBrowsers" as MainComp
+  component ":EditorActivity &\nEditorModel" as EditorComp
+  component ":RecognitionQueue" as QueueComp
+  component ":SettingsPanel &\nCardManager" as SettingsComp
+  component ":SelectionSharing" as ShareComp
+
+  MainComp --> SettingsComp
+  MainComp --> ShareComp
+  MainComp --> EditorComp
+  EditorComp -down-> QueueComp : "  Draft / CAS"
+  QueueComp --> pUiOcr
+  QueueComp --> pUiCloud
+  MainComp --> pUiRates
+  SettingsComp --> pUiStore
+  EditorComp --> pUiStore
+  EditorComp --> pUiCore
+}
+
+rectangle "Capture & Local OCR (:app/scan)" <<subsystem>> as ScanSub {
+  portin " " as pScanIn
+  portout " " as pScanCore
+  portout " " as pScanOs
+
+  component ":CameraActivity\n(CameraX)" as CamComp
+  component ":OcrPreparation\n(EXIF + Bands <=24)" as PrepComp
+  component ":OcrEngine\n(ML Kit + Tesseract)" as OcrComp
+
+  pScanIn --> CamComp
+  pScanIn --> OcrComp
+  CamComp --> PrepComp
+  OcrComp --> PrepComp
+  OcrComp --> pScanCore
+  CamComp --> pScanOs
+}
+
+rectangle "Cloud Adapter (:app/cloud)" <<subsystem>> as CloudSub {
+  portin " " as pCloudIn
+  portout " " as pCloudCore
+
+  component ":GroqClient\n(key + cardLastFour)" as GroqComp
+
+  pCloudIn --> GroqComp
+  GroqComp --> pCloudCore
+}
+
+rectangle "Persistence & Cache (:app/data)" <<subsystem>> as DataSub {
+  portin " " as pDataStore
+  portin " " as pDataQueue
+  portin " " as pDataRates
+  portout " " as pDataCore
+  portout " " as pDataRateSrc
+
+  component ":ReceiptStore\n(receiptbox.db v6 WAL)" as StoreComp
+  component ":PendingReceiptStore\n(pending_receipts.db v1)" as PendingComp
+  component ":HistoricalRateRepository\n(backoff 60s)" as RateRepoComp
+  component ":ReceiptPhotos\n(JPEG 90%)" as PhotosComp
+
+  pDataStore --> StoreComp
+  pDataQueue --> PendingComp
+  pDataRates --> RateRepoComp
+  RateRepoComp --> StoreComp
+  StoreComp --> PhotosComp
+  StoreComp --> pDataCore
+  RateRepoComp --> pDataRateSrc
+}
+
+rectangle "Pure Java Core (:core, Java 17)" <<subsystem>> as CoreSub {
+  portin " " as pCoreDomain
+  portin " " as pCoreOcr
+  portin " " as pCoreCloud
+  portin " " as pCoreRates
+  portout " " as pCoreGroq
+  portout " " as pCoreNbrb
+
+  component ":Domain & Arithmetic\n(ReceiptDraft, Money)" as DomainComp
+  component ":Parsing & Reconcile\n(OcrTextMerger, Extraction)" as ParseComp
+  component ":BackupCodec\n(JSON/ZIP schema v6)" as CodecComp
+  component ":GroqConnection\n(HTTPS <=55s)" as GroqConnComp
+  component ":NbrbRateClient\n(HTTPS <=12s)" as NbrbComp
+
+  pCoreDomain --> DomainComp
+  pCoreDomain --> CodecComp
+  pCoreOcr --> ParseComp
+  pCoreCloud --> GroqConnComp
+  pCoreCloud --> ParseComp
+  pCoreRates --> NbrbComp
+  GroqConnComp --> pCoreGroq
+  NbrbComp --> pCoreNbrb
+}
+
+interface "IOcrPipeline" as IOcr
+interface "ReceiptRefinement.Cloud" as ICloud
+interface "IReceiptStorage" as IStorage
+interface "IPendingQueue" as IPending
+interface "IRateSync" as IRates
+interface "IDomain & IBackupCodec" as ICore
+interface "HistoricalRateSource" as IRateSrc
+
+component "Groq API\n(api.groq.com)" <<external>> as GroqExt
+component "API НБРБ\n(api.nbrb.by)" <<external>> as NbrbExt
+
+AndroidSys ..> UiSub : "<<SAF / Intent>>"
+pScanOs ..> AndroidSys : "<<CameraX>>"
+
+pUiOcr --( IOcr
+IOcr -- pScanIn
+
+pUiCloud --( ICloud
+ICloud -- pCloudIn
+
+pUiStore --( IStorage
+IStorage -- pDataStore
+
+pUiOcr --( IPending
+IPending -- pDataQueue
+
+pUiRates --( IRates
+IRates -- pDataRates
+
+pUiCore --( ICore
+pDataCore --( ICore
+ICore -- pCoreDomain
+
+pScanCore ..> pCoreOcr : "<<use>>"
+pCloudCore ..> pCoreCloud : "<<use>>"
+
+pDataRateSrc --( IRateSrc
+IRateSrc -- pCoreRates
+
+GroqExt -[hidden]right- NbrbExt
+pCoreGroq ..> GroqExt : "  <<HTTPS TLS>>"
+pCoreNbrb ..> NbrbExt : "  <<HTTPS TLS>>"
+@enduml

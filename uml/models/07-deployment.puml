@@ -1,0 +1,205 @@
+@startuml 07-deployment-1-topology
+skinparam dpi 200
+skinparam style strictuml
+skinparam linetype polyline
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam defaultFontColor #000000
+skinparam nodesep 55
+skinparam ranksep 65
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam ArrowFontName "Times New Roman"
+skinparam ArrowFontSize 10
+
+skinparam node {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+}
+
+skinparam artifact {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+
+skinparam file {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+
+skinparam folder {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+
+mainframe dep Блок 1: Топология развёртывания Android-приложения Cheq (Cheq 1.0)
+
+node "Android-смартфон пользователя\n(arm64-v8a, >= 4 ГБ ОЗУ)" <<device>> as Device {
+  node "ОС Android 8.0–16 (API 26–36) / ART" <<executionEnvironment>> as AndroidOS {
+    node "Песочница com.waveberry.cheq\n(allowBackup=false, cleartext=false)" <<executionEnvironment>> as Sandbox {
+      artifact "cheq-1.0-arm64.apk" <<artifact>> as ApkArt
+      node "SQLite 3 (WAL, FK=ON)" <<executionEnvironment>> as SqliteEnv {
+        file "receiptbox.db (v6)" <<file>> as MainDb
+        file "pending_receipts.db (v1)" <<file>> as PendingDb
+      }
+      folder "Приватное хранилище" as PrivateFs {
+        file "files/receipts/*.jpg (90%)" <<file>> as JpgFiles
+        file "cache/shares/*.txt (TTL 24 ч)" <<file>> as TxtFiles
+        file "shared_prefs/preferences.xml" <<file>> as PrefsFile
+      }
+    }
+
+    node "Системные службы Android" <<executionEnvironment>> as SysServices {
+      artifact "CameraX / Photo Picker" <<service>> as CamSvc
+      artifact "FileProvider (.files)" <<service>> as FpSvc
+      artifact "Android SAF" <<service>> as SafSvc
+      artifact "ConnectivityManager" <<service>> as NetSvc
+    }
+
+    artifact "cheq-backup-*.zip\n(<= 10 МБ, schemaVersion=6)" <<artifact>> as BackupZip
+  }
+}
+
+node "Облачный сервис Groq\n(api.groq.com)" <<executionEnvironment>> as GroqNode {
+  artifact "Chat Completions API\n(openai/gpt-oss-20b, strict JSON)" <<service>> as GroqApi
+}
+
+node "Сервер НБРБ\n(api.nbrb.by)" <<executionEnvironment>> as NbrbNode {
+  artifact "ExRates REST API\n(официальные курсы BYN)" <<service>> as NbrbApi
+}
+
+ApkArt -down-> SqliteEnv : "  SQLite API"
+ApkArt -down-> PrivateFs : "  Внутренний I/O"
+ApkArt ..> CamSvc
+ApkArt ..> NetSvc
+ApkArt ..> FpSvc
+ApkArt ..> SafSvc : "  CameraX / Net / SAF / FileProvider"
+SafSvc -right-> BackupZip : "  ContentResolver"
+
+GroqNode -[hidden]right- NbrbNode
+Sandbox -down- GroqNode : "  <<HTTPS / TLS 1.3>>\n  POST <= 55 с"
+Sandbox -down- NbrbNode : "  <<HTTPS / TLS 1.3>>\n  GET <= 12 с"
+@enduml
+
+@startuml 07-deployment-2-artifacts
+skinparam dpi 200
+skinparam style strictuml
+skinparam linetype polyline
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam defaultFontColor #000000
+skinparam nodesep 40
+skinparam ranksep 65
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam ArrowFontName "Times New Roman"
+skinparam ArrowFontSize 10
+
+skinparam artifact {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+}
+
+skinparam folder {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+
+skinparam file {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+}
+
+skinparam component {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+}
+
+skinparam interface {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+mainframe dep Блок 2: Структура артефакта APK и манифестация компонентов Cheq
+
+artifact "cheq-1.0-arm64.apk" <<artifact>> as ApkRoot {
+  file "AndroidManifest.xml\n(allowBackup=false, API 26–36)" <<file>> as ManifestFile
+  folder "res/xml" as ResXml {
+    file "network_security_config.xml" <<file>> as NetSec
+    file "file_paths.xml" <<file>> as FilePaths
+  }
+  file "classes.dex\n(R8 minify + shrink)" <<file>> as DexFile
+
+  folder "lib/arm64-v8a" as LibAbi {
+    artifact "libtesseract.so" <<library>> as LibTess
+    artifact "libleptonica.so" <<library>> as LibLep
+    artifact "libmlkit_text.so" <<library>> as LibMlkit
+  }
+
+  folder "assets" as AssetsDir {
+    file "groq.key" <<file>> as GroqKey
+    folder "tessdata" as TessDir {
+      file "rus.traineddata" <<file>> as RusData
+      file "eng.traineddata" <<file>> as EngData
+    }
+  }
+
+  artifact "core-1.0.jar" <<library>> as CoreJar
+  artifact "gson-2.13.1.jar" <<library>> as GsonJar
+}
+
+together {
+  component "Presentation & Queue\n(:app/ui)" <<component>> as CompUi
+  component "SQLite Storage\n(:app/data)" <<component>> as CompData
+  component "Hybrid OCR\n(:app/scan)" <<component>> as CompScan
+  component "Cloud Adapter\n(:app/cloud)" <<component>> as CompCloud
+  component "Pure Java Core\n(:core)" <<component>> as CompCore
+}
+
+interface "IReceiptStorage" as IStore
+interface "IOcrPipeline" as IOcr
+interface "ReceiptRefinement.Cloud" as ICloud
+interface "IBackupCodec" as IBackup
+
+DexFile -[hidden]down- CompUi
+ResXml -[hidden]down- CompData
+LibAbi -[hidden]down- CompScan
+AssetsDir -[hidden]down- CompCloud
+CoreJar -[hidden]down- CompCore
+CompUi -[hidden]right- CompData
+CompData -[hidden]right- CompScan
+CompScan -[hidden]right- CompCloud
+CompCloud -[hidden]right- CompCore
+
+CompUi -down-( IStore
+IStore -up- CompData
+
+CompData -down-( IBackup
+IBackup -up- CompCore
+
+CompUi -down-( IOcr
+IOcr -up- CompScan
+
+CompUi -down-( ICloud
+ICloud -up- CompCloud
+
+DexFile ..> CompUi : "  <<manifest>>"
+DexFile ..> CompData : "  <<manifest>>"
+LibAbi ..> CompScan : "  <<manifest>>"
+TessDir ..> CompScan : "  <<manifest>>"
+GroqKey ..> CompCloud : "  <<manifest>>"
+CoreJar ..> CompCore : "  <<manifest>>"
+GsonJar ..> CompCore : "  <<manifest>>"
+@enduml
