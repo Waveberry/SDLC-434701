@@ -1,0 +1,99 @@
+@startuml 02-activity
+skinparam dpi 200
+skinparam style strictuml
+skinparam ConditionEndStyle hline
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 12
+skinparam defaultFontColor #000000
+skinparam roundcorner 10
+
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  FontColor #000000
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #000000
+  DiamondFontColor #000000
+  BarColor #000000
+  StartColor #000000
+  EndColor #000000
+}
+
+skinparam arrow {
+  Color #000000
+  FontColor #000000
+  FontName "Times New Roman"
+  FontSize 11
+  FontStyle italic
+}
+
+skinparam note {
+  BackgroundColor #EFEFEF
+  BorderColor #000000
+  BorderThickness 1.0
+  FontColor #000000
+  FontName "Times New Roman"
+  FontSize 11
+}
+
+mainframe act Импорт, распознавание и сохранение чека (Cheq 1.0)
+
+start
+:Пользователь открывает редактор чека и выбирает способ ввода\n(фото / галерея / вручную / шаблон F-16 / повтор);
+if (Способ ввода?) then ([Вручную / Шаблон F-16 / Повтор])
+  :Открыть пустую форму, шаблон F-16\nили дубль с текущей датой;
+else ([Фото / Галерея (UC-01)])
+  :Сохранить JPEG 90% и запись status='waiting' (rev=0) в pending_receipts.db;\nкорректировка EXIF и нарезка полос (OcrPreparation <= 24 полосы);
+  fork
+    :ML Kit Latin\n(<= 25 с/пол.);
+  fork again
+    :Tesseract 4 rus+eng\n(watchdog <= 90 с);
+  end fork
+  :Слияние строк OcrTextMerger.merge() (<= 24 000 симв.)\nи запись raw_text [CAS: WHERE id=? AND revision=?];
+  note right
+    Правила импорта и квоты (SYS-FUNC-005, 006):
+    1) Общий дедлайн локального OCR <= 120 с
+    2) HTTPS POST в Groq API <= 55 с (без фото и cardId)
+    3) Постобработка reconcile() + verifyCardLastFour()
+    4) Защита ручных правок OCC по revision
+  end note
+  if (Сеть валидирована и HTTP 200 + strict JSON?) then ([нет — офлайн / ошибка])
+    :Установить status='waiting'/'error', backoff (<= 6 попыток, UC-09);\nдоступен ручной ввод без ожидания сети;
+  else ([да])
+    if (CAS revision совпал?) then ([да])
+      :Записать status='ready' и уведомить\nEditorModel через LiveData;
+    else ([нет — ручная правка])
+      :Выполнить resetStale() -> status='waiting'\n(не перезаписывать ручные правки, UC-09);
+    endif
+  endif
+endif
+
+:Выполнить проверку ReceiptDraft.validate()\nи ReceiptArithmetic.discrepancies() (UC-08) [<= 100 мс];
+if (Инварианты домена выполнены?) then ([нет — ошибка])
+  :Вывести ошибку поля;\nзаблокировать «Сохранить покупку»;
+  stop
+else ([да])
+  if (Расхождение сумм > 0,01 (BR-03)?) then ([да])
+    :Показать предупреждение «Суммы отличаются»\nи запросить явное подтверждение пользователя;
+  else ([нет])
+  endif
+  if (Пользователь нажал «Сохранить покупку»?) then ([нет — отмена])
+    :Сохранить черновик в DraftCache / pending\n(BR-01: автосохранение в архив запрещено);
+    stop
+  else ([да])
+    :Открыть транзакцию SQLite WAL (savePending / save):\nINSERT receipts, items, completed_pending;
+    fork
+      :Удалить запись из\npending_receipts.db;
+    fork again
+      :Очистить\nDraftCache;
+    fork again
+      :Обновить сводку\nи бюджет (UC-04);
+    end fork
+    :COMMIT WAL; переход в обновлённый архив покупок;
+    stop
+  endif
+endif
+@enduml

@@ -1,0 +1,271 @@
+@startuml 05-class
+skinparam dpi 200
+skinparam style strictuml
+skinparam linetype polyline
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam defaultFontColor #000000
+skinparam nodesep 32
+skinparam ranksep 42
+skinparam ArrowColor #000000
+skinparam ArrowFontColor #000000
+skinparam ArrowFontName "Times New Roman"
+skinparam ArrowFontSize 10
+skinparam classAttributeIconSize 0
+
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.2
+  HeaderBackgroundColor #F5F5F5
+  FontColor #000000
+}
+
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+  BorderThickness 1.1
+  FontStyle bold
+}
+
+mainframe class Статическая структура классов Android-приложения Cheq (Cheq 1.0)
+
+together {
+  interface "AutoCloseable" as AutoCloseable <<interface>> {
+    + close() : void
+  }
+  abstract class "AppCompatActivity" as AppCompatActivity
+  abstract class "AndroidViewModel" as AndroidViewModel
+  abstract class "SQLiteOpenHelper" as SQLiteOpenHelper
+}
+
+package "com.waveberry.cheq.ui (:app/ui)" as UiPkg {
+  abstract class BaseActivity {
+    # onCreate(state : Bundle) : void
+    # insets() : void
+    # error(message : String) : void
+  }
+
+  class MainActivity {
+    - store : ReceiptStore
+    - settingsController : SettingsPanel
+    - reload() : void
+    - chooseTemplate() : void
+    - manageTemplates(list : List<Template>, labels : String[]) : void
+  }
+
+  class EditorActivity {
+    - model : EditorModel
+    - collect() : ReceiptDraft
+    - save() : void
+    - promptSaveTemplate() : void
+  }
+
+  class EditorModel {
+    ~ state : MutableLiveData<State>
+    - cache : DraftCache
+    - queue : RecognitionQueue
+    ~ save(draft : ReceiptDraft) : void
+    ~ loadPrefill(templateId : long, duplicateId : long) : void
+  }
+
+  class RecognitionQueue {
+    - pendingStore : PendingReceiptStore
+    - cloud : ReceiptRefinement.Cloud
+    ~ addPhoto(original : Uri, currency : String) : long
+    ~ resume() : void
+    ~ schedule() : void
+  }
+
+  class SettingsPanel {
+    - store : ReceiptStore
+    - cards : CardManager
+    ~ exportBackup(uri : Uri) : void
+    ~ importBackup(uri : Uri) : void
+    + close() : void
+  }
+
+  class DraftCache
+  class CardManager
+}
+
+package "com.waveberry.cheq.data (:app/data)" as DataPkg {
+  class ReceiptStore {
+    + save(draft : ReceiptDraft) : long
+    + savePending(draft : ReceiptDraft, pendingId : long) : long
+    + deleteReceipts(ids : List<Long>) : void
+    + statsConverted(month : YearMonth, base : String) : ConvertedStats
+    + saveTemplate(title : String, draft : ReceiptDraft) : long
+    + deleteTemplate(id : long) : void
+    + exportSnapshot() : BackupSnapshot
+    + restoreAtomic(snapshot : BackupSnapshot) : RestoreResult
+    + close() : void
+  }
+
+  class PendingReceiptStore {
+    + add(date : String, currency : String, raw : String, img : String, form : String, uri : String) : long
+    + edit(id : long, form : String, raw : String, currency : String, date : String) : boolean
+    + phase(entry : Entry, status : String, msg : String, img : String, raw : String, form : String, fail : int, retry : long) : boolean
+    + recover() : void
+    + remove(id : long) : Entry
+  }
+
+  class HistoricalRateRepository {
+    - store : ReceiptStore
+    - source : HistoricalRateSource
+    + refreshMissingRates(baseCurrency : String, forceRetry : boolean) : int
+  }
+}
+
+package "com.waveberry.cheq.scan & cloud" as ScanCloudPkg {
+  class OcrEngine {
+    + {static} recognize(context : Context, uri : Uri) : String
+  }
+
+  class GroqClient {
+    + {static} configured(context : Context) : boolean
+    + {static} parse(context : Context, text : String, currency : String, date : String) : ReceiptDraft
+    ~ {static} verifyCardLastFour(draft : ReceiptDraft, text : String) : ReceiptDraft
+  }
+}
+
+package "com.receiptbox.core (:core, Java 17)" as CorePkg {
+  class ReceiptDraft {
+    + {static} CURRENCIES : String[]
+    + {static} CATEGORIES : String[]
+    + merchant : String = ""
+    + currency : String = "BYN"
+    + date : LocalDate
+    + totalMinor : long
+    + cardId : long
+    + cardLastFour : String = ""
+    + items : List<ReceiptItem> [0..200]
+    + validate() : void
+    + itemsTotal() : long
+    + {static} safeCardLastFour(value : String) : String
+  }
+
+  class ReceiptItem {
+    + name : String {readOnly}
+    + category : String {readOnly}
+    + quantityMilli : long {readOnly}
+    + unitMinor : long {readOnly}
+    + lineMinor : long {readOnly}
+    + <<create>> ReceiptItem(name : String, qty : long, unit : long, line : long, cat : String)
+    + productKey() : String
+  }
+
+  class ReceiptArithmetic {
+    + {static} discrepancies(draft : ReceiptDraft) : List<String>
+    + {static} requireConsistent(draft : ReceiptDraft) : void
+  }
+
+  class HistoricalRate <<record>> {
+    + currency : String
+    + date : LocalDate
+    + scale : int
+    + officialRate : BigDecimal
+    + {static} convertMinor(amount : long, src : String, dst : String, sRate : HistoricalRate, tRate : HistoricalRate) : long
+  }
+
+  interface HistoricalRateSource <<interface>> {
+    + fetch(date : LocalDate, currencies : Set<String>) : List<HistoricalRate>
+  }
+
+  class NbrbRateClient {
+    + fetch(date : LocalDate, currencies : Set<String>) : List<HistoricalRate>
+  }
+
+  class BudgetProgress <<record>> {
+    + percent : int
+    + level : BudgetProgress.Level
+    + {static} of(spent : long, limit : long) : BudgetProgress
+  }
+
+  enum "BudgetProgress.Level" as BudgetLevel <<enumeration>> {
+    NORMAL
+    NEAR_LIMIT
+    OVER_LIMIT
+  }
+
+  class BackupSnapshot <<record>> {
+    + schemaVersion : int
+    + exportedAt : String
+    + cards : List<CardRecord>
+    + receipts : List<ReceiptRecord>
+    + budgets : List<BudgetRecord>
+    + rates : List<RateRecord>
+    + templates : List<TemplateRecord>
+  }
+
+  class BackupCodec {
+    + {static} SCHEMA_VERSION : int = 6
+    + {static} MAX_BYTES : int = 10485760
+    + {static} encodeZip(snapshot : BackupSnapshot, out : OutputStream) : void
+    + {static} decodeZip(in : InputStream) : BackupSnapshot
+  }
+
+  class OcrTextMerger {
+    + {static} merge(multilingual : List<Line>, latin : List<Line>) : String
+  }
+
+  class GroqConnection {
+    + {static} post(url : URL, key : String, body : String, timeoutMs : int) : String
+  }
+
+  interface "ReceiptRefinement.Cloud" as CloudRefinement <<interface>> {
+    + parse(local : ReceiptDraft) : ReceiptDraft
+  }
+}
+
+' Раскладка ядра в 2 компактных ряда
+ReceiptDraft -[hidden]down- HistoricalRate
+ReceiptItem -[hidden]down- NbrbRateClient
+ReceiptArithmetic -[hidden]down- BudgetProgress
+BackupCodec -[hidden]down- BackupSnapshot
+OcrTextMerger -[hidden]down- CloudRefinement
+
+' 1. Обобщение (Generalization)
+AppCompatActivity <|-- BaseActivity
+BaseActivity <|-- MainActivity
+BaseActivity <|-- EditorActivity
+AndroidViewModel <|-- EditorModel
+SQLiteOpenHelper <|-- PendingReceiptStore
+
+' 2. Реализация (Realization)
+HistoricalRateSource <|.. NbrbRateClient
+AutoCloseable <|.. ReceiptStore
+AutoCloseable <|.. SettingsPanel
+
+' 3. Композиция (Composition)
+ReceiptDraft "1" *-- "0..200" ReceiptItem : items
+EditorModel "1" *-- "1" DraftCache : cache
+SettingsPanel "1" *-- "1" CardManager : cards
+BudgetProgress *-- BudgetLevel
+
+' 4. Агрегация (Aggregation)
+HistoricalRateRepository "1" o-- "1" ReceiptStore : store
+HistoricalRateRepository "1" o-- "1" HistoricalRateSource : source
+EditorModel "1" o-- "1" RecognitionQueue : queue
+RecognitionQueue "1" o-- "1" PendingReceiptStore : pendingStore
+RecognitionQueue "1" o-- "1" CloudRefinement : cloud
+
+' 5. Ассоциация (Association)
+EditorActivity "1" --> "1" EditorModel : " -model"
+MainActivity "1" --> "1" ReceiptStore : " -store"
+MainActivity "1" --> "1" SettingsPanel : " -settings"
+SettingsPanel "1" --> "1" ReceiptStore : " -store"
+
+' 6. Зависимость (Dependency)
+EditorActivity ..> ReceiptArithmetic : <<use>>
+MainActivity ..> BudgetProgress : <<use>>
+ReceiptStore ..> HistoricalRate : <<use>>
+ReceiptStore ..> BackupCodec : <<use>>
+BackupCodec ..> BackupSnapshot : <<use>>
+RecognitionQueue ..> OcrEngine : <<use>>
+RecognitionQueue ..> GroqClient : <<use>>
+OcrEngine ..> OcrTextMerger : <<use>>
+GroqClient ..> GroqConnection : <<use>>
+@enduml
